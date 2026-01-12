@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -341,6 +342,12 @@ func (s *SouinBaseHandler) Store(
 		}
 		if res.Header.Get("Content-Length") == "" {
 			res.Header.Set("Content-Length", fmt.Sprint(bLen))
+		} else {
+			// Validate that received bytes match Content-Length to prevent caching truncated responses
+			if expectedLen, err := strconv.ParseInt(res.Header.Get("Content-Length"), 10, 64); err == nil && int64(bLen) != expectedLen {
+				customWriter.Header().Set("Cache-Status", fmt.Sprintf("%s; fwd=uri-miss; key=%s; detail=TRUNCATED-RESPONSE", rq.Context().Value(context.CacheName), rfc.GetCacheKeyFromCtx(rq.Context())))
+				return nil
+			}
 		}
 		respBodyMaxSize := int(s.Configuration.GetDefaultCache().GetMaxBodyBytes())
 		if respBodyMaxSize > 0 && bLen > respBodyMaxSize {
